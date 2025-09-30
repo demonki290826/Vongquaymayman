@@ -17,7 +17,7 @@ export interface Prize {
   nameKey: string; // Stable identifier, e.g., 'prize_lip_glow'
   names: {
     en: string;
-    de: string;
+    fr: string;
     vi: string;
   };
   image: string; // URL to the image
