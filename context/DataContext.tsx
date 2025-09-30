@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useState, useEffect, ReactNode, FC } from 'react';
 import { Prize, Winner } from '../types';
 import { translations } from '../constants';
 
@@ -22,7 +22,7 @@ const buildInitialPrizes = (): Prize[] => {
       ...p,
       names: {
         en: translations.en[nameKey],
-        de: translations.de[nameKey],
+        fr: translations.fr[nameKey],
         vi: translations.vi[nameKey],
       }
     };
@@ -39,7 +39,8 @@ interface DataContextType {
 
 export const DataContext = createContext<DataContextType | undefined>(undefined);
 
-export const DataProvider = ({ children }: { children: ReactNode }) => {
+// FIX: Explicitly typed DataProvider as a React.FC to resolve a TypeScript error.
+export const DataProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [prizes, setPrizes] = useState<Prize[]>(() => {
     try {
       const savedPrizes = localStorage.getItem('prizes');

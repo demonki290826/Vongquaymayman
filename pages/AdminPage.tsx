@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useData } from '../hooks/useData';
 import { useLanguage } from '../hooks/useLanguage';
 import Button from '../components/shared/Button';
@@ -22,11 +22,47 @@ const AdminPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>('prizes');
   const [editedPrizes, setEditedPrizes] = useState<Prize[]>([]);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [defaultLanguage, setDefaultLanguage] = useState<string>(() => {
+    return localStorage.getItem('default_lang') || 'vi';
+  });
+
+  const isInitialMount = useRef(true);
 
   useEffect(() => {
-    setEditedPrizes(JSON.parse(JSON.stringify(prizes))); // Deep copy
+    // Deep copy prizes from context to local state to avoid direct mutation.
+    setEditedPrizes(JSON.parse(JSON.stringify(prizes)));
   }, [prizes]);
+
+  // Autosave effect triggered by changes in local 'editedPrizes' state
+  useEffect(() => {
+    // Don't run on the initial render.
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    
+    if (editedPrizes.length === 0 || JSON.stringify(prizes) === JSON.stringify(editedPrizes)) {
+        return;
+    }
+    
+    // Set status to 'saving' and debounce the update call.
+    setSaveStatus('saving');
+    const handler = setTimeout(() => {
+        updatePrizes(editedPrizes);
+        setSaveStatus('saved');
+        
+        // After 2 seconds, reset the status back to 'idle'.
+        const resetHandler = setTimeout(() => setSaveStatus('idle'), 2000);
+        return () => clearTimeout(resetHandler);
+    }, 1000); // 1-second debounce
+
+    // Clear the timeout if 'editedPrizes' changes again before the debounce time is up.
+    return () => {
+      clearTimeout(handler);
+    };
+  }, [editedPrizes, updatePrizes, prizes]);
+
 
   const handleClearWinners = () => {
     clearWinners();
@@ -41,17 +77,36 @@ const AdminPage: React.FC = () => {
     );
   };
   
-  const handleNameChange = (id: number, language: 'en' | 'de' | 'vi', value: string) => {
+  const handleNameChange = (id: number, language: 'en' | 'fr' | 'vi', value: string) => {
       setEditedPrizes(prev => prev.map(p => 
           p.id === id ? { ...p, names: { ...p.names, [language]: value }} : p
       ));
   };
-  
-  const handleSaveChanges = () => {
-    updatePrizes(editedPrizes);
-    setShowSuccess(true);
-    setTimeout(() => setShowSuccess(false), 3000);
+
+  const handleDefaultLanguageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newLang = e.target.value;
+    setDefaultLanguage(newLang);
+    localStorage.setItem('default_lang', newLang);
   };
+  
+  const handleExport = (data: any[], filename: string) => {
+    if (data.length === 0) {
+        // In a real app, you might show a toast notification
+        console.warn("No data to export.");
+        return;
+    }
+    const jsonString = JSON.stringify(data, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
 
   const toggleSection = (section: string) => {
     setOpenSection(prev => (prev === section ? null : section));
@@ -66,10 +121,39 @@ const AdminPage: React.FC = () => {
       </div>
 
       <div className="space-y-4">
+        {/* General Settings Section */}
+        <div className="border border-yellow-400/20 rounded-lg overflow-hidden">
+            <h2 onClick={() => toggleSection('settings')} className="flex justify-between items-center text-2xl font-semibold font-cinzel text-yellow-400 p-4 cursor-pointer bg-gray-900/50 hover:bg-gray-900/80 transition-colors" title={t('click_to_expand')}>
+                <span>{t('general_settings')}</span>
+                <ChevronIcon open={openSection === 'settings'} />
+            </h2>
+            <div className={`collapsible-content ${openSection === 'settings' ? 'open' : ''}`}>
+                <div className="p-4">
+                    <div className="flex items-center justify-between bg-black/50 p-3 rounded-md">
+                        <label htmlFor="default-lang-select" className="text-gray-300 font-semibold">{t('default_language')}</label>
+                        <select
+                            id="default-lang-select"
+                            value={defaultLanguage}
+                            onChange={handleDefaultLanguageChange}
+                            className="bg-gray-900 border border-gray-700 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                        >
+                            <option value="vi">Tiếng Việt</option>
+                            <option value="en">English</option>
+                            <option value="fr">Français</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         {/* Prize Management Section */}
         <div className="border border-yellow-400/20 rounded-lg overflow-hidden">
           <h2 onClick={() => toggleSection('prizes')} className="flex justify-between items-center text-2xl font-semibold font-cinzel text-yellow-400 p-4 cursor-pointer bg-gray-900/50 hover:bg-gray-900/80 transition-colors" title={t('click_to_expand')}>
-            {t('prize_management')}
+            <div className="flex items-center gap-4">
+              {t('prize_management')}
+              {saveStatus === 'saving' && <span className="text-sm text-gray-400 animate-pulse">{`${t('save_changes')}...`}</span>}
+              {saveStatus === 'saved' && <span className="text-sm text-green-400">{t('changes_saved')}</span>}
+            </div>
             <ChevronIcon open={openSection === 'prizes'} />
           </h2>
           <div className={`collapsible-content ${openSection === 'prizes' ? 'open' : ''}`}>
@@ -82,7 +166,7 @@ const AdminPage: React.FC = () => {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <Input id={`name-en-${prize.id}`} label={t('name_en')} type="text" value={prize.names.en} onChange={e => handleNameChange(prize.id, 'en', e.target.value)} />
-                        <Input id={`name-de-${prize.id}`} label={t('name_de')} type="text" value={prize.names.de} onChange={e => handleNameChange(prize.id, 'de', e.target.value)} />
+                        <Input id={`name-fr-${prize.id}`} label={t('name_fr')} type="text" value={prize.names.fr} onChange={e => handleNameChange(prize.id, 'fr', e.target.value)} />
                         <Input id={`name-vi-${prize.id}`} label={t('name_vi')} type="text" value={prize.names.vi} onChange={e => handleNameChange(prize.id, 'vi', e.target.value)} />
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
@@ -95,10 +179,6 @@ const AdminPage: React.FC = () => {
                     </div>
                   </div>  
                 ))}
-                <div className="flex justify-end items-center gap-4 pt-4 mt-4 border-t border-yellow-400/10">
-                    {showSuccess && <p className="text-green-400 transition-opacity duration-300">{t('changes_saved')}</p>}
-                    <Button onClick={handleSaveChanges}>{t('save_changes')}</Button>
-                </div>
              </div>
           </div>
         </div>
@@ -112,7 +192,10 @@ const AdminPage: React.FC = () => {
             <div className={`collapsible-content ${openSection === 'winners' ? 'open' : ''}`}>
                 <div className="p-4">
                     {winners.length > 0 && (
-                        <div className="flex justify-end mb-4">
+                        <div className="flex justify-end mb-4 gap-4">
+                            <Button variant="secondary" onClick={() => handleExport(winners, 'winners.json')}>
+                                {t('export_winners')}
+                            </Button>
                             <Button variant="secondary" onClick={() => setIsModalOpen(true)}>
                                 {t('clear_winners')}
                             </Button>
@@ -157,25 +240,34 @@ const AdminPage: React.FC = () => {
                  <ChevronIcon open={openSection === 'users'} />
             </h2>
             <div className={`collapsible-content ${openSection === 'users' ? 'open' : ''}`}>
-                <div className="p-4 max-h-96 overflow-y-auto">
-                    <table className="w-full text-sm text-left text-gray-300">
-                        <thead className="text-xs text-yellow-400 uppercase bg-gray-900/50 sticky top-0">
-                            <tr>
-                                <th scope="col" className="px-6 py-3">Email</th>
-                                <th scope="col" className="px-6 py-3">Role</th>
-                                <th scope="col" className="px-6 py-3">Last Spin</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {users.map((user, index) => (
-                                <tr key={index} className="border-b border-gray-800 hover:bg-gray-900/50">
-                                    <td className="px-6 py-4 font-medium text-white">{user.email}</td>
-                                    <td className="px-6 py-4">{user.role}</td>
-                                    <td className="px-6 py-4">{user.lastSpinDate ? new Date(user.lastSpinDate).toLocaleDateString(lang) : 'N/A'}</td>
+                <div className="p-4">
+                    {users.length > 0 && (
+                        <div className="flex justify-end mb-4">
+                            <Button variant="secondary" onClick={() => handleExport(users, 'users.json')}>
+                                {t('export_users')}
+                            </Button>
+                        </div>
+                    )}
+                    <div className="max-h-96 overflow-y-auto">
+                        <table className="w-full text-sm text-left text-gray-300">
+                            <thead className="text-xs text-yellow-400 uppercase bg-gray-900/50 sticky top-0">
+                                <tr>
+                                    <th scope="col" className="px-6 py-3">Email</th>
+                                    <th scope="col" className="px-6 py-3">Role</th>
+                                    <th scope="col" className="px-6 py-3">Last Spin</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {users.map((user, index) => (
+                                    <tr key={index} className="border-b border-gray-800 hover:bg-gray-900/50">
+                                        <td className="px-6 py-4 font-medium text-white">{user.email}</td>
+                                        <td className="px-6 py-4">{user.role}</td>
+                                        <td className="px-6 py-4">{user.lastSpinDate ? new Date(user.lastSpinDate).toLocaleDateString(lang) : 'N/A'}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

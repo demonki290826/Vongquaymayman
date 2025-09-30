@@ -32,12 +32,12 @@ const Header: React.FC = () => {
           <div className="relative">
             <select
               value={lang}
-              onChange={(e) => setLang(e.target.value as 'en' | 'de' | 'vi')}
+              onChange={(e) => setLang(e.target.value as 'en' | 'fr' | 'vi')}
               className="bg-black text-white border border-gray-700 rounded-md py-1 px-2 text-sm appearance-none focus:outline-none focus:ring-1 focus:ring-yellow-400"
             >
               <option value="vi">VI</option>
               <option value="en">EN</option>
-              <option value="de">DE</option>
+              <option value="fr">FR</option>
             </select>
           </div>
         </div>

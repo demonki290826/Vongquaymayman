@@ -1,7 +1,7 @@
-import React, { createContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import React, { createContext, useState, useEffect, ReactNode, useCallback, FC } from 'react';
 import { translations } from '../constants';
 
-type Language = 'en' | 'de' | 'vi';
+type Language = 'en' | 'fr' | 'vi';
 type TranslationKey = keyof typeof translations.en;
 
 interface LanguageContextType {
@@ -12,10 +12,18 @@ interface LanguageContextType {
 
 export const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
-export const LanguageProvider = ({ children }: { children: ReactNode }) => {
+// FIX: Explicitly typed LanguageProvider as a React.FC to resolve a TypeScript error.
+export const LanguageProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [lang, setLangState] = useState<Language>(() => {
-    const savedLang = localStorage.getItem('lang');
-    return (savedLang as Language) || 'de';
+    const userLang = localStorage.getItem('lang');
+    if (userLang && ['en', 'fr', 'vi'].includes(userLang)) {
+        return userLang as Language;
+    }
+    const defaultLang = localStorage.getItem('default_lang');
+    if (defaultLang && ['en', 'fr', 'vi'].includes(defaultLang)) {
+        return defaultLang as Language;
+    }
+    return 'vi';
   });
 
   useEffect(() => {
